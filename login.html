@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Log in — Assignment Writer</title>
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app"></div>
+
+  <script>
+    const AUTH_USER_KEY = "aw_current_user";
+    const AUTH_ACCOUNTS_KEY = "aw_accounts";
+
+    function loadAccounts() {
+      try { return JSON.parse(localStorage.getItem(AUTH_ACCOUNTS_KEY)) || []; }
+      catch { return []; }
+    }
+    function saveAccounts(list) {
+      try { localStorage.setItem(AUTH_ACCOUNTS_KEY, JSON.stringify(list)); } catch {}
+    }
+    function saveSession(user) {
+      try { localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user)); } catch {}
+    }
+    function esc(str) {
+      return String(str ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    // already logged in? go straight home
+    (function checkExisting() {
+      try {
+        if (localStorage.getItem(AUTH_USER_KEY)) window.location.href = "index.html";
+      } catch {}
+    })();
+
+    const state = {
+      tab: "login", // 'login' | 'signup'
+      form: { name: "", email: "", password: "", role: "client" },
+      error: "",
+    };
+
+    function render() {
+      const f = state.form;
+      const isLogin = state.tab === "login";
+      document.getElementById("app").innerHTML = `
+        <div class="auth-screen">
+          <div class="auth-card">
+            <div class="auth-brand"><span class="brand-icon">✎</span><span class="brand">Assignment Writer</span></div>
+            <h1 class="auth-title">${isLogin ? "Welcome back" : "Create your account"}</h1>
+            <p class="auth-sub">${isLogin ? "Log in to hire a writer or manage your writer profile." : "Join as a client to hire writers, or as a writer to earn."}</p>
+
+            <div class="auth-tabs">
+              <button data-tab="login" class="${isLogin ? "active" : ""}">Log in</button>
+              <button data-tab="signup" class="${!isLogin ? "active" : ""}">Sign up</button>
+            </div>
+
+            ${state.error ? `<div class="auth-error">${esc(state.error)}</div>` : ""}
+
+            ${!isLogin ? `<label class="field">Name<input class="input" id="fName" value="${esc(f.name)}" placeholder="Your name" /></label>` : ""}
+            <label class="field">Email<input class="input" id="fEmail" type="email" value="${esc(f.email)}" placeholder="you@example.com" /></label>
+            <label class="field">Password<input class="input" id="fPassword" type="password" value="${esc(f.password)}" placeholder="••••••••" /></label>
+
+            ${!isLogin ? `
+              <label class="field">I want to
+                <div class="auth-role-picker">
+                  <div class="auth-role-option ${f.role === "client" ? "selected" : ""}" data-role="client">Hire writers</div>
+                  <div class="auth-role-option ${f.role === "writer" ? "selected" : ""}" data-role="writer">Write &amp; earn</div>
+                </div>
+              </label>` : ""}
+
+            <button class="btn btn-primary auth-submit" id="submitBtn">${isLogin ? "Log in" : "Create account"}</button>
+            <div class="auth-hint">This is a demo — accounts are stored in this browser only.</div>
+          </div>
+        </div>`;
+      attachEvents();
+    }
+
+    function attachEvents() {
+      const app = document.getElementById("app");
+      app.onclick = e => {
+        const tabBtn = e.target.closest("[data-tab]");
+        if (tabBtn) { state.tab = tabBtn.dataset.tab; state.error = ""; render(); return; }
+        const roleBtn = e.target.closest("[data-role]");
+        if (roleBtn) { state.form.role = roleBtn.dataset.role; render(); return; }
+        if (e.target.id === "submitBtn") { submit(); return; }
+      };
+      app.onchange = e => {
+        if (e.target.id === "fName") state.form.name = e.target.value;
+        if (e.target.id === "fEmail") state.form.email = e.target.value;
+        if (e.target.id === "fPassword") state.form.password = e.target.value;
+      };
+      app.onkeydown = e => {
+        if (["fName", "fEmail", "fPassword"].includes(e.target.id) && e.key === "Enter") submit();
+      };
+    }
+
+    function submit() {
+      const f = state.form;
+      const email = (document.getElementById("fEmail")?.value ?? f.email).trim().toLowerCase();
+      const password = document.getElementById("fPassword")?.value ?? f.password;
+      const name = (document.getElementById("fName")?.value ?? f.name).trim();
+
+      if (!email || !password) { state.error = "Please enter both an email and a password."; render(); return; }
+
+      const accounts = loadAccounts();
+
+      if (state.tab === "login") {
+        const acc = accounts.find(a => a.email === email && a.password === password);
+        if (!acc) { state.error = "No account matches that email and password. Try signing up instead."; render(); return; }
+        saveSession({ name: acc.name, email: acc.email, role: acc.role });
+        window.location.href = "index.html";
+        return;
+      }
+
+      // signup
+      if (!name) { state.error = "Please enter your name."; render(); return; }
+      if (password.length < 4) { state.error = "Password should be at least 4 characters."; render(); return; }
+      if (accounts.some(a => a.email === email)) { state.error = "An account with that email already exists. Try logging in."; render(); return; }
+
+      const acc = { name, email, password, role: f.role };
+      accounts.push(acc);
+      saveAccounts(accounts);
+      saveSession({ name: acc.name, email: acc.email, role: acc.role });
+      window.location.href = "index.html";
+    }
+
+    render();
+  </script>
+</body>
+</html>
